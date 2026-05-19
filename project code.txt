@@ -1,0 +1,128 @@
+#include <Wire.h>
+#include <LiquidCrystal_PCF8574.h>
+#include <WiFi.h>
+#include "ThingSpeak.h"
+
+// ===== LCD =====
+LiquidCrystal_PCF8574 lcd(0x27);
+
+// ===== WiFi =====
+const char* ssid = "project";
+const char* password = "12345678";
+
+WiFiClient client;
+
+// ===== ThingSpeak =====
+unsigned long channelID =3351232;
+const char* writeAPIKey = "8LGEBBC01UZA02C5";
+
+// ===== Output Pin =====
+int pin1 = 27;
+
+int inverterStatus = 0;
+
+void setup() {
+
+  Serial.begin(115200);
+  Wire.begin(21,22);
+
+  pinMode(pin1, OUTPUT);
+  digitalWrite(pin1, LOW);
+
+  lcd.begin(16,2);
+  lcd.setBacklight(255);
+
+  lcd.setCursor(0,0);
+  lcd.print("Smart Water Bottle");
+  lcd.setCursor(0,1);
+  lcd.print("Monitoring");
+  delay(2000);
+  lcd.clear();
+
+  // ===== WiFi =====
+  WiFi.begin(ssid, password);
+  lcd.setCursor(0,0);
+  lcd.print("Connecting WiFi");
+
+  while(WiFi.status()!=WL_CONNECTED)
+  {
+    delay(500);
+    Serial.print(".");
+  }
+
+  lcd.clear();
+  lcd.print("WiFi Connected");
+
+  ThingSpeak.begin(client);
+
+  delay(2000);
+  lcd.clear();
+}
+
+void loop() {
+
+  // ===== ADC READ =====
+  float sensorValue = analogRead(34); // Current
+  sensorValue = sensorValue * (70.0 / 4095.0);
+
+ // ===== ADC READ =====
+  float sensorValue1 = analogRead(35); // Current
+  sensorValue1 = sensorValue1 * (15.0 / 4095.0);
+   float soc;
+   soc=sensorValue1*7.2;
+ 
+
+  lcd.clear();
+
+  // ===== LCD DISPLAY =====
+  lcd.setCursor(0,0);
+  lcd.print("T:");
+  lcd.print(sensorValue);
+  lcd.print(" BV:");
+  lcd.print(sensorValue1);
+   lcd.setCursor(0,1);
+  lcd.print("SOC:");
+  lcd.print(soc);
+delay(1000);
+
+ 
+
+  
+
+  // ===== Relay Control =====
+  if(sensorValue <43)
+  {
+    digitalWrite(pin1,HIGH);
+    inverterStatus = 1;
+
+    lcd.clear();
+    lcd.setCursor(0,0);
+    lcd.print("Heater ");
+    lcd.setCursor(0,1);
+    lcd.print("ON");
+  }
+  else
+  {
+    digitalWrite(pin1,LOW);
+    inverterStatus = 0;
+  }
+
+  // ===== ThingSpeak Data =====
+  ThingSpeak.setField(1, sensorValue); // PV
+    ThingSpeak.setField(2, sensorValue1); // PV
+      ThingSpeak.setField(3, soc); // PV
+  ThingSpeak.setField(4, inverterStatus); // Inverter Status
+
+  int x = ThingSpeak.writeFields(channelID, writeAPIKey);
+
+  if(x == 200)
+  {
+    Serial.println("Data sent to ThingSpeak");
+  }
+  else
+  { 
+    Serial.println("Upload Failed");
+  }
+
+  delay(500);   // ThingSpeak required delay
+}
